@@ -1,0 +1,147 @@
+name: daily-report
+
+# 港美股日报定时生成 + 发布到 GitHub Pages。
+#
+# 为什么放在 Actions：
+#   原方案依赖沙箱容器内的 cron，但容器休眠/重启后 cron 不会自启，
+#   导致「定时不再推送」。Actions 由 GitHub 托管，与沙箱生死无关。
+#
+# 分支设计（重要）：
+#   main      —— 只放代码（scripts / site 模板 / workflow），绝不写产物
+#   gh-pages  —— 只放站点产物（由本 workflow 生成并推送）
+#   data-cache—— 只放历史归档缓存（HKEX dayquot / FINRA regsho）
+#   三者分离，避免「发布产物覆盖源码」。
+#
+# 时间（UTC，北京时间 = UTC+8）：
+#   港股 18:00 BJT → 10:00 UTC
+#   美股 07:00 BJT → 前一天 23:00 UTC
+
+on:
+  schedule:
+    - cron: "0 10 * * 1-5"      # 港股：工作日 18:00 北京时间
+    - cron: "0 23 * * 0-4"      # 美股：周二至周六 07:00 北京时间
+  workflow_dispatch:
+    inputs:
+      market:
+        description: "要生成的市场"
+        required: true
+        default: auto
+        type: choice
+        options: [auto, hk, us]
+
+concurrency:
+  group: daily-report
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      # 历史归档缓存放在独立分支，让每次运行不必回扫 40 天历史
+      - name: 恢复数据缓存
+        run: |
+          set -e
+          mkdir -p "$GITHUB_WORKSPACE/data-cache-src"
+          if git fetch -q origin data-cache --depth 1 2>/dev/null; then
+            echo "发现 data-cache 分支"
+            git archive FETCH_HEAD | tar -x -C "$GITHUB_WORKSPACE/data-cache-src" 2>/dev/null || true
+          else
+            echo "无缓存分支，首次运行将全量拉取"
+          fi
+          mkdir -p "$GITHUB_WORKSPACE/data/cache"
+          cp -r "$GITHUB_WORKSPACE/data-cache-src/." "$GITHUB_WORKSPACE/data/cache/" 2>/dev/null || true
+          echo "缓存文件数: $(find "$GITHUB_WORKSPACE/data/cache" -type f | wc -l)"
+
+      - name: 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: 安装依赖
+        run: pip install -r requirements.txt
+
+      - name: 判定要跑的市场
+        id: pick
+        env:
+          INPUT_MARKET: ${{ inputs.market }}
+        run: |
+          mkt="$INPUT_MARKET"
+          if [ -z "$mkt" ] || [ "$mkt" = "auto" ]; then
+            h=$(TZ=Asia/Shanghai date +%H)
+            if [ "$h" -ge 7 ] && [ "$h" -lt 12 ]; then mkt=us; else mkt=hk; fi
+          fi
+          echo "本次执行市场: $mkt"
+          echo "market=$mkt" >> "$GITHUB_OUTPUT"
+
+      - name: 生成报告
+        env:
+          PROJECT_ROOT: ${{ github.workspace }}
+          MKT: ${{ steps.pick.outputs.market }}
+        run: |
+          cd "$PROJECT_ROOT/scripts"
+          python3 daily_job.py "$MKT" --no-publish
+
+      - name: 数据校验
+        env:
+          PROJECT_ROOT: ${{ github.workspace }}
+          MKT: ${{ steps.pick.outputs.market }}
+        run: |
+          cd "$PROJECT_ROOT/scripts"
+          python3 verify_data.py --market "$MKT" --date "$(TZ=Asia/Shanghai date +%F)"
+
+      # 发布：只把 site/ 推到 gh-pages，用独立工作区操作，不污染源码 checkout
+      - name: 发布到 gh-pages
+        env:
+          PROJECT_ROOT: ${{ github.workspace }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -e
+          cd "$PROJECT_ROOT/scripts"
+          python3 build_site.py --days 30
+          cd "$PROJECT_ROOT/site"
+          rm -rf .git
+          git init -q -b gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "site: 更新日报站点 ($(TZ=Asia/Shanghai date +%F))" || echo "无变更"
+          git push -q --force \
+            "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" gh-pages
+          echo "已发布到 https://${REPO%%/*}.github.io/${REPO##*/}/"
+
+      # 把本次更新的缓存写回 data-cache 分支
+      - name: 保存数据缓存
+        if: always()
+        env:
+          PROJECT_ROOT: ${{ github.workspace }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -e
+          WORK=/tmp/cachework
+          rm -rf "$WORK" && mkdir -p "$WORK"
+          if [ -d "$PROJECT_ROOT/data/cache" ]; then
+            cp -r "$PROJECT_ROOT/data/cache/." "$WORK/" 2>/dev/null || true
+          fi
+          find "$WORK" -type f | wc -l | xargs echo "缓存文件数:"
+          cd "$WORK"
+          git init -q -b data-cache
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "cache: 更新数据缓存" || echo "无缓存变更"
+          git push -q --force \
+            "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" data-cache

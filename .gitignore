@@ -1,0 +1,9 @@
+data/
+reports/
+site/data/
+site/index.html
+site/.nojekyll
+__pycache__/
+*.pyc
+.cache/
+scripts/.gh_token
