@@ -135,8 +135,28 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -e
+
+          # 关键：build_site.py 是从 reports/*.html 全量重建站点的。
+          # Actions runner 是干净环境，reports/ 里只有本次生成的那一份，
+          # 若直接构建+force push，会把 gh-pages 上历史日期的数据全部清空。
+          # 所以先把已发布的 site/data/*.json 拉回来，作为「已有历史」参与重建。
+          mkdir -p "$PROJECT_ROOT/site/data"
+          if git ls-remote --exit-code --heads \
+               "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" gh-pages >/dev/null 2>&1; then
+            PREV=/tmp/prev-site
+            rm -rf "$PREV" && mkdir -p "$PREV"
+            git -c protocol.version=2 clone -q --depth 1 --branch gh-pages \
+              "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "$PREV"
+            if [ -d "$PREV/data" ]; then
+              cp -r "$PREV/data/." "$PROJECT_ROOT/site/data/" 2>/dev/null || true
+            fi
+            echo "已恢复历史站点数据: $(find "$PROJECT_ROOT/site/data" -type f | wc -l) 个文件"
+          else
+            echo "gh-pages 尚不存在，本次为首建"
+          fi
+
           cd "$PROJECT_ROOT/scripts"
-          python3 build_site.py --days 30
+          python3 build_site.py --days 30 --merge
           cd "$PROJECT_ROOT/site"
           rm -rf .git
           git init -q -b gh-pages
