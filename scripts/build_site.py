@@ -65,7 +65,7 @@ def meta_of(html):
         g = m2.group(1).strip()
     return d, g
 
-def build(days=30):
+def build(days=30, merge=False):
     os.makedirs(DATA, exist_ok=True)
 
     found = {}   # date -> {market: (style, body, gen)}
@@ -79,12 +79,36 @@ def build(days=30):
         tday, gen = meta_of(html)
         found.setdefault(date, {})[market] = (style, body, gen, tday)
 
+    # --merge：把 site/data 中「已发布、但本次没有重新生成」的 json 也纳入重建。
+    # 用于 CI 干净环境 —— runner 里 reports/ 只含本次生成的那一份，
+    # 不合并就会把历史日期的数据整体剔除、导致每日发布互相覆盖。
+    kept = {}   # (date, market) -> payload
+    if merge:
+        for f in sorted(os.listdir(DATA)):
+            m = re.match(r"(hk|us)_(\d{4}-\d{2}-\d{2})\.json$", f)
+            if not m:
+                continue
+            market, date = m.group(1), m.group(2)
+            if market in found.get(date, {}):
+                continue   # 本次有新报告，优先用新的
+            try:
+                payload = json.load(open(os.path.join(DATA, f), encoding="utf-8"))
+            except Exception as e:
+                print(f"[site] 跳过无法解析的历史数据 {f}: {e}")
+                continue
+            if payload.get("date") and payload.get("market"):
+                kept[(date, market)] = payload
+        for (date, market), payload in kept.items():
+            print(f"[site] 沿用已发布 {market}_{date}.json")
+
+    if not found and not kept:
+        raise SystemExit("reports/ 下没有找到任何 *_top100_*.html，且无可沿用的历史数据")
+
     if not found:
-        raise SystemExit("reports/ 下没有找到任何 *_top100_*.html")
+        found = {}
 
-    dates = sorted(found, reverse=True)[:days]
-    dropped = [d for d in found if d not in dates]
-
+    dates = sorted(set(found) | {d for d, _ in kept}, reverse=True)[:days]
+    dropped = [d for d in set(found) | {d for d, _ in kept} if d not in dates]
     # 清理过期数据文件
     for f in os.listdir(DATA):
         if f == "index.json":
@@ -96,25 +120,27 @@ def build(days=30):
     index = {"dates": [], "markets": [{"key": k, "label": lb, "title": t} for k, lb, t in MARKETS]}
 
     for date in dates:
-        per = found[date]
+        per = found.get(date, {})
         entry = {"date": date, "markets": {}}
         for key, label, title in MARKETS:
-            if key not in per:
-                continue
-            style, body, gen, tday = per[key]
-            payload = {
-                "date": date,
-                "market": key,
-                "label": label,
-                "title": title,
-                "generated": gen or "",
-                "tradingDay": (tday or "").replace("-", "/"),
-                "style": style,
-                "body": body,
-            }
-            with open(os.path.join(DATA, f"{key}_{date}.json"), "w", encoding="utf-8") as fp:
-                json.dump(payload, fp, ensure_ascii=False, separators=(",", ":"))
-            entry["markets"][key] = True
+            if key in per:
+                style, body, gen, tday = per[key]
+                payload = {
+                    "date": date,
+                    "market": key,
+                    "label": label,
+                    "title": title,
+                    "generated": gen or "",
+                    "tradingDay": (tday or "").replace("-", "/"),
+                    "style": style,
+                    "body": body,
+                }
+                with open(os.path.join(DATA, f"{key}_{date}.json"), "w", encoding="utf-8") as fp:
+                    json.dump(payload, fp, ensure_ascii=False, separators=(",", ":"))
+                entry["markets"][key] = True
+            elif (date, key) in kept:
+                # 本次未重新生成，沿用已发布文件（无需重写）
+                entry["markets"][key] = True
         index["dates"].append(entry)
 
     with open(os.path.join(DATA, "index.json"), "w", encoding="utf-8") as fp:
@@ -133,5 +159,7 @@ def build(days=30):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--days", type=int, default=30)
+    ap.add_argument("--merge", action="store_true",
+                    help="合并 site/data 中已发布但本次未重新生成的历史数据（CI 必用）")
     a = ap.parse_args()
-    build(a.days)
+    build(a.days, merge=a.merge)
