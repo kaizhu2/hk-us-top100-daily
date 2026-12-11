@@ -1,0 +1,83 @@
+{
+ "dates": [
+  {
+   "date": "2026-12-11",
+   "markets": {
+    "hk": true,
+    "us": true
+   }
+  },
+  {
+   "date": "2026-12-10",
+   "markets": {
+    "hk": true,
+    "us": true
+   }
+  },
+  {
+   "date": "2026-12-09",
+   "markets": {
+    "hk": true
+   }
+  },
+  {
+   "date": "2026-12-08",
+   "markets": {
+    "hk": true,
+    "us": true
+   }
+  },
+  {
+   "date": "2026-12-07",
+   "markets": {
+    "us": true
+   }
+  },
+  {
+   "date": "2026-12-04",
+   "markets": {
+    "hk": true
+   }
+  },
+  {
+   "date": "2026-12-03",
+   "markets": {
+    "hk": true,
+    "us": true
+   }
+  },
+  {
+   "date": "2026-12-02",
+   "markets": {
+    "hk": true,
+    "us": true
+   }
+  },
+  {
+   "date": "2026-12-01",
+   "markets": {
+    "hk": true,
+    "us": true
+   }
+  },
+  {
+   "date": "2026-11-30",
+   "markets": {
+    "hk": true,
+    "us": true
+   }
+  }
+ ],
+ "markets": [
+  {
+   "key": "hk",
+   "label": "港股",
+   "title": "港股成交额 Top50 + 异动 10"
+  },
+  {
+   "key": "us",
+   "label": "美股",
+   "title": "美股成交额 Top50 + 异动 10"
+  }
+ ]
+}

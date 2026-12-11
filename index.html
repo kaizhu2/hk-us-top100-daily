@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>港美股 Top50+10 日报</title>
+<meta name="description" content="港股 / 美股成交额 Top50 + 大市值异动 10 只每日数据更新报告，保留最近一个月，可按日期切换查看。">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%232563eb'/><path d='M9 21V13M16 21V9M23 21V16' stroke='white' stroke-width='3' stroke-linecap='round'/></svg>">
+<style>
+:root{
+  --bg:#f4f6f9; --card:#fff; --line:#e4e7ee; --txt:#14181f; --muted:#7c8595;
+  --up:#d92b2b; --dn:#0f9d58; --blue:#2563eb; --blue-soft:#eef4ff;
+  --shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px -12px rgba(16,24,40,.12);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--txt);
+  font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+
+/* ---------- 顶栏 ---------- */
+.topbar{
+  position:sticky; top:0; z-index:50; background:rgba(255,255,255,.86);
+  backdrop-filter:saturate(180%) blur(14px); -webkit-backdrop-filter:saturate(180%) blur(14px);
+  border-bottom:1px solid var(--line);
+}
+.tb-in{max-width:1460px;margin:0 auto;padding:0 22px;display:flex;align-items:center;gap:18px;height:60px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:680;font-size:15.5px;letter-spacing:-.2px;white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--blue);box-shadow:0 0 0 3px var(--blue-soft)}
+.brand small{font-weight:450;color:var(--muted);font-size:12px;letter-spacing:0}
+.spacer{flex:1}
+
+/* 市场切换 */
+.seg{display:flex;background:#eceff4;border-radius:9px;padding:3px;gap:2px}
+.seg button{
+  border:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;font-weight:560;
+  padding:6px 16px;border-radius:7px;cursor:pointer;transition:.16s;white-space:nowrap;
+}
+.seg button:hover{color:var(--txt)}
+.seg button.on{background:#fff;color:var(--txt);box-shadow:0 1px 2px rgba(16,24,40,.1)}
+.seg button:disabled{opacity:.35;cursor:not-allowed}
+
+/* 日期控件 */
+.datebox{display:flex;align-items:center;gap:8px}
+.navbtn{
+  width:32px;height:32px;border:1px solid var(--line);background:#fff;border-radius:8px;
+  display:grid;place-items:center;cursor:pointer;color:#5b6474;transition:.15s;font-size:15px;line-height:1;
+}
+.navbtn:hover:not(:disabled){border-color:#c9d0dc;background:#fafbfd;color:var(--txt)}
+.navbtn:disabled{opacity:.32;cursor:not-allowed}
+select#dateSel{
+  font:inherit;font-size:13px;font-weight:560;padding:7px 30px 7px 11px;border-radius:8px;
+  border:1px solid var(--line);background:#fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M0 0l5 6 5-6z' fill='%237c8595'/></svg>") no-repeat right 11px center;
+  appearance:none;-webkit-appearance:none;cursor:pointer;color:var(--txt);min-width:150px;
+}
+select#dateSel:focus{outline:2px solid var(--blue-soft);border-color:#b9cdfb}
+.today-tag{
+  font-size:11px;color:var(--blue);background:var(--blue-soft);border:1px solid #dbe7fe;
+  padding:2px 8px;border-radius:20px;white-space:nowrap;font-weight:560
+}
+
+/* ---------- 主体 ---------- */
+.main{max-width:1460px;margin:0 auto;padding:18px 22px 40px}
+.meta{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:2px 0 14px;color:var(--muted);font-size:12.5px}
+.meta b{color:#3c4553;font-weight:600}
+.frame-wrap{
+  background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--shadow);
+}
+iframe#frame{width:100%;border:0;display:block;min-height:640px;background:#f6f7f9}
+
+/* 加载 / 空态 */
+.skel{padding:26px 22px}
+.sk{height:14px;border-radius:6px;background:linear-gradient(90deg,#eef1f5 25%,#f6f8fb 50%,#eef1f5 75%);background-size:200% 100%;animation:sh 1.3s infinite;margin-bottom:12px}
+@keyframes sh{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.empty{padding:64px 24px;text-align:center;color:var(--muted)}
+.empty h3{margin:0 0 8px;font-size:16px;color:#3c4553;font-weight:600}
+.empty p{margin:0;font-size:13px}
+
+/* 回到顶部 */
+.totop{
+  position:fixed;right:22px;bottom:22px;width:40px;height:40px;border-radius:50%;
+  background:#fff;border:1px solid var(--line);box-shadow:var(--shadow);cursor:pointer;
+  display:grid;place-items:center;color:#5b6474;opacity:0;pointer-events:none;transition:.2s;z-index:60
+}
+.totop.show{opacity:1;pointer-events:auto}
+.totop:hover{color:var(--txt);border-color:#c9d0dc}
+
+footer{max-width:1460px;margin:0 auto;padding:0 22px 34px;color:var(--muted);font-size:12px;line-height:1.7}
+footer a{color:var(--blue);text-decoration:none}
+footer a:hover{text-decoration:underline}
+
+@media(max-width:760px){
+  .tb-in{height:auto;padding:10px 14px;flex-wrap:wrap;gap:10px}
+  .brand{width:100%}
+  .spacer{display:none}
+  .main{padding:14px 12px 30px}
+  .seg button{padding:6px 13px}
+  select#dateSel{min-width:132px}
+  iframe#frame{min-height:560px}
+}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="tb-in">
+    <div class="brand">
+      <span class="dot"></span>
+      港美股 Top50 + 异动 10 日报 <small>成交额选股 · 每日更新</small>
+    </div>
+    <div class="spacer"></div>
+    <div class="seg" id="mktSeg">
+      <button data-mkt="hk" class="on">港股</button>
+      <button data-mkt="us">美股</button>
+    </div>
+    <div class="datebox">
+      <button class="navbtn" id="prevDay" title="前一日">‹</button>
+      <select id="dateSel" aria-label="选择日期"></select>
+      <button class="navbtn" id="nextDay" title="后一日">›</button>
+    </div>
+  </div>
+</div>
+
+<div class="main">
+  <div class="meta" id="metaBar"></div>
+  <div class="frame-wrap">
+    <iframe id="frame" title="日报内容" referrerpolicy="no-referrer"></iframe>
+  </div>
+</div>
+
+<footer>
+  <div id="footInfo"></div>
+  数据来源：港交所 · 腾讯财经行情 · 披露易 · SFC 淡仓｜SEC EDGAR · FINRA 做空数据。
+  报告仅供研究参考，不构成投资建议。
+</footer>
+
+<button class="totop" id="totop" title="回到顶部">
+  <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><path d="M8 13V3M8 3l5 5M8 3L3 8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</button>
+
+<script>
+(function(){
+  var idx = null;            // data/index.json
+  var curDate = null;
+  var curMkt = "hk";
+  var cache = {};            // key: mkt_date -> payload
+  var frame = document.getElementById("frame");
+  var dateSel = document.getElementById("dateSel");
+  var seg = document.getElementById("mktSeg");
+  var metaBar = document.getElementById("metaBar");
+  var prevBtn = document.getElementById("prevDay");
+  var nextBtn = document.getElementById("nextDay");
+  var totop = document.getElementById("totop");
+
+  function weekCN(d){
+    var p = d.split("-");
+    var t = new Date(Date.UTC(+p[0], +p[1]-1, +p[2]));
+    return "周" + "日一二三四五六".charAt(t.getUTCDay());
+  }
+
+  function fmtDate(d){
+    var p = d.split("-");
+    return p[0] + "/" + p[1] + "/" + p[2];
+  }
+
+  function availability(date){
+    var e = idx.dates.find(function(x){ return x.date === date; });
+    return e ? e.markets : {};
+  }
+
+  function renderSeg(){
+    var av = availability(curDate) || {};
+    Array.prototype.forEach.call(seg.querySelectorAll("button"), function(b){
+      var k = b.getAttribute("data-mkt");
+      var ok = !!av[k];
+      b.disabled = !ok;
+      b.classList.toggle("on", k === curMkt && ok);
+    });
+  }
+
+  function renderMeta(p){
+    var n = idx.dates.length;
+    var pos = idx.dates.findIndex(function(x){ return x.date === curDate; });
+    var html = "";
+    html += '<span>报告日期 <b>' + fmtDate(curDate) + '</b> ' + weekCN(curDate) + '</span>';
+    if (pos === 0) html += '<span class="today-tag">最新</span>';
+    if (p && p.tradingDay) html += '<span>' + (curMkt === "hk" ? "港股" : "美股") + '交易日 <b>' + p.tradingDay + '</b></span>';
+    if (p && p.generated) html += '<span>报告生成 ' + p.generated + '</span>';
+    html += '<span>已收录 <b>' + n + '</b> 个交易日</span>';
+    metaBar.innerHTML = html;
+  }
+
+  function fit(){
+    try{
+      var doc = frame.contentDocument || frame.contentWindow.document;
+      var h = Math.max(doc.body.scrollHeight, doc.documentElement.scrollHeight, 640);
+      frame.style.height = h + "px";
+    }catch(e){}
+  }
+
+  function load(){
+    var key = curMkt + "_" + curDate;
+    renderSeg();
+    prevBtn.disabled = idx.dates.findIndex(function(x){ return x.date === curDate; }) >= idx.dates.length - 1;
+    nextBtn.disabled = idx.dates.findIndex(function(x){ return x.date === curDate; }) <= 0;
+
+    if (cache[key]){
+      frame.srcdoc = cache[key].html;
+      frame.title = cache[key].title + " · " + curDate;
+      renderMeta(cache[key]);
+      setTimeout(fit, 60);
+      return;
+    }
+
+    frame.srcdoc = '<body style="margin:0;font-family:-apple-system,PingFang SC,sans-serif"><div class="skel">'
+      + '<div class="sk" style="width:32%"></div><div class="sk" style="width:72%"></div>'
+      + '<div class="sk" style="width:88%;height:64px"></div><div class="sk" style="width:100%;height:200px"></div>'
+      + '</div></body>';
+
+    var url = "data/" + curMkt + "_" + curDate + ".json";
+    fetch(url, {cache: "no-cache"}).then(function(r){
+      if (!r.ok) throw new Error("404");
+      return r.json();
+    }).then(function(p){
+      var doc = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">'
+        + '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        + '<base target="_blank">'
+        + p.style + '</head><body>' + p.body + '</body></html>';
+      p.html = doc;
+      cache[key] = p;
+      frame.srcdoc = doc;
+      frame.title = p.title + " · " + curDate;
+      renderMeta(p);
+      setTimeout(fit, 80);
+      setTimeout(fit, 400);
+    }).catch(function(){
+      frame.srcdoc = '<body style="margin:0"><div class="empty"><h3>该日期暂无' 
+        + (curMkt === "hk" ? "港股" : "美股") + '报告</h3><p>请切换日期或市场再试。</p></div></body>';
+      renderMeta(null);
+    });
+  }
+
+  function setDate(d){
+    curDate = d;
+    dateSel.value = d;
+    var av = availability(d) || {};
+    if (!av[curMkt]){
+      if (av.hk) curMkt = "hk";
+      else if (av.us) curMkt = "us";
+    }
+    load();
+    window.scrollTo({top: 0, behavior: "smooth"});
+  }
+
+  seg.addEventListener("click", function(e){
+    var b = e.target.closest("button");
+    if (!b || b.disabled) return;
+    curMkt = b.getAttribute("data-mkt");
+    load();
+  });
+
+  dateSel.addEventListener("change", function(){ setDate(dateSel.value); });
+
+  prevBtn.addEventListener("click", function(){
+    var i = idx.dates.findIndex(function(x){ return x.date === curDate; });
+    if (i < idx.dates.length - 1) setDate(idx.dates[i+1].date);
+  });
+  nextBtn.addEventListener("click", function(){
+    var i = idx.dates.findIndex(function(x){ return x.date === curDate; });
+    if (i > 0) setDate(idx.dates[i-1].date);
+  });
+
+  window.addEventListener("resize", function(){ fit(); });
+  window.addEventListener("scroll", function(){
+    totop.classList.toggle("show", window.scrollY > 400);
+  });
+  totop.addEventListener("click", function(){ window.scrollTo({top:0, behavior:"smooth"}); });
+
+  // 支持 ?date=2026-11-30&mkt=us 直接分享某一天
+  var qs = new URLSearchParams(location.search);
+  var wantDate = qs.get("date");
+  var wantMkt = qs.get("mkt");
+
+  fetch("data/index.json", {cache: "no-cache"}).then(function(r){ return r.json(); }).then(function(j){
+    idx = j;
+    idx.dates.sort(function(a,b){ return a.date < b.date ? 1 : -1; });
+
+    if (!idx.dates.length){
+      document.querySelector(".main").innerHTML = '<div class="empty"><h3>暂无数据</h3><p>等待首份日报生成。</p></div>';
+      return;
+    }
+
+    dateSel.innerHTML = idx.dates.map(function(x){
+      var av = x.markets || {};
+      var tags = [];
+      if (av.hk) tags.push("港股");
+      if (av.us) tags.push("美股");
+      return '<option value="' + x.date + '">' + fmtDate(x.date) + " " + weekCN(x.date) + "（" + tags.join("/") + "）</option>";
+    }).join("");
+
+    document.getElementById("footInfo").textContent =
+      "收录区间：" + fmtDate(idx.dates[idx.dates.length-1].date) + " — " + fmtDate(idx.dates[0].date) + "（滚动保留最近 30 个交易日）。";
+
+    var initDate = (wantDate && idx.dates.some(function(x){ return x.date === wantDate; })) ? wantDate : idx.dates[0].date;
+    if (wantMkt && (availability(initDate)[wantMkt])) curMkt = wantMkt;
+    setDate(initDate);
+  }).catch(function(){
+    document.querySelector(".main").innerHTML = '<div class="empty"><h3>站点数据加载失败</h3><p>请确认 data/index.json 已正确部署。</p></div>';
+  });
+})();
+</script>
+</body>
+</html>
